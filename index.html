@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Investing">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#b8f5d0">
+<title>Investing Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a pocket money tool, exact and calm
+   IDEA a financial calculator: inputs on one side, the answer large in its own field
+   PICTURE growth curve of the balance (PV/FV); EV bridge from market cap to EV (company)
+   COLOUR white and black, one mint field holding the result; night black with deep green field
+   TYPE Space Grotesk 700 for figures and titles + Inter for text
+   LAYOUT laptop: result field left, inputs right, worked sums below; phone: title, result, inputs, sticky result bar */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0a0a);--ink:light-dark(#0b0b0b,#f2f2f2);--mint:light-dark(#b8f5d0,#123d27);--mink:light-dark(#0b0b0b,#c9f8db);--line:light-dark(#dcdcdc,#2e2e2e);--soft:light-dark(#f5f5f5,#161616);--muted:light-dark(#555555,#a6a6a6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom,0px)}
+.band{padding:clamp(16px,3vw,40px) max(4vw,16px,env(safe-area-inset-right,0px)) clamp(16px,3vw,40px) max(4vw,16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,.fig-n{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header.band{padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:12px;border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:clamp(26px,4vw,36px);margin:0}
+.tabs{display:flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.tabs button{font:600 15px Inter,system-ui,sans-serif;min-height:40px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tabs button:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid #2bbf6a;outline-offset:2px}
+</style>
+<header class="band">
+  <div class="wrap top">
+    <h1>Investing calculator</h1>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-tvm" aria-selected="true">PV and FV</button>
+      <button role="tab" id="tab-co" aria-selected="false">Company metrics</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);align-items:start}
+.result{background:var(--mint);color:var(--mink);border-radius:18px;padding:clamp(18px,2.5vw,28px);display:flex;flex-direction:column;gap:10px}
+.lbl{font-size:15px;margin:0}
+.fig-n{font-size:clamp(40px,7vw,64px);font-weight:700;margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sub{margin:0;font-size:15px}
+.fig{position:relative;min-height:260px;margin-top:6px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin-top:6px}
+.mini{border-top:1px solid color-mix(in srgb,currentColor 35%,transparent);padding-top:8px}
+.mini b{display:block;font:700 22px "Space Grotesk",system-ui,sans-serif;white-space:nowrap}
+.mini span{font-size:13px}
+.inputs{display:flex;flex-direction:column;gap:10px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 9.5em;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.f>span:first-child{font-weight:600;font-size:15px}
+.f small{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.35}
+.in{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px}
+.in i{font-style:normal;color:var(--muted);font-size:15px}
+.in input{font:16px Inter,system-ui,sans-serif;width:100%;min-height:42px;border:0;background:transparent;color:var(--ink);text-align:right;padding:0 2px;font-variant-numeric:tabular-nums}
+.in input:focus{outline:none}.in:focus-within{border-color:var(--ink)}
+.bad .in{border-color:#d33}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.btn{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn.dark{background:var(--ink);color:var(--bg)}
+.note{font-size:13px;color:var(--muted);margin:0}
+.bar{display:none}
+@media(max-width:759px){.grid{grid-template-columns:minmax(0,1fr)}.bar{display:flex;position:fixed;top:0;left:0;right:0;z-index:3;justify-content:space-between;gap:10px;align-items:baseline;background:var(--mint);color:var(--mink);padding:max(10px,env(safe-area-inset-top,0px)) 16px 10px;font-weight:600;transform:translateY(-110%);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}.bar.show{transform:none;opacity:1}.bar b{font:700 20px "Space Grotesk",system-ui,sans-serif;white-space:nowrap}}
+</style>
+<main>
+<section class="band" id="sec-tvm">
+  <div class="wrap">
+    <div class="bar" id="bar-tvm"><span>Total future value</span><b id="bar-tvm-v"></b></div>
+    <div class="grid">
+      <div class="result" id="res-tvm">
+        <p class="lbl">Total future value</p>
+        <p class="fig-n" id="tvm-big"></p>
+        <p class="sub" id="tvm-sub"></p>
+        <div class="fig" id="tvm-fig" aria-label="Balance growth over time"><svg id="tvm-svg" role="img"></svg></div>
+        <div class="minis" id="tvm-minis"></div>
+      </div>
+      <form class="inputs" id="form-tvm" autocomplete="off">
+        <div id="fields-tvm"></div>
+        <div class="acts"><button type="button" class="btn" id="reset-tvm">Reset to example</button><button type="button" class="btn dark" id="copy-tvm">Copy results</button></div>
+        <p class="note" id="msg-tvm">Starts with example numbers. Your last inputs are kept on this device.</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="sec-co" hidden>
+  <div class="wrap">
+    <div class="bar" id="bar-co"><span>Enterprise value</span><b id="bar-co-v"></b></div>
+    <div class="grid">
+      <div class="result" id="res-co">
+        <p class="lbl" id="co-lbl">Enterprise value</p>
+        <p class="fig-n" id="co-big"></p>
+        <p class="sub">From market cap to EV, in the units you entered</p>
+        <div id="wf"></div>
+        <div class="minis" id="co-minis"></div>
+      </div>
+      <form class="inputs" id="form-co" autocomplete="off">
+        <p class="note">Example numbers, made up. Use figures from the company's annual or quarterly report, all money in the same units (for example, millions).</p>
+        <div id="fields-co"></div>
+        <div class="acts"><button type="button" class="btn" id="reset-co">Reset to example</button><button type="button" class="btn dark" id="copy-co">Copy results</button></div>
+        <p class="note" id="msg-co"></p>
+      </form>
+    </div>
+  </div>
+</section>
+</main>
+
+<style>
+.wf{display:grid;grid-template-columns:9.5em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;padding:5px 0}
+.wt{position:relative;height:22px}
+.wt b{position:absolute;top:0;bottom:0;border-radius:3px;background:currentColor}
+.wt b.add{opacity:.55}.wt b.sub{opacity:.6;background:repeating-linear-gradient(135deg,currentColor 0 3px,transparent 3px 7px)}
+.wf.tot{border-top:1px solid color-mix(in srgb,currentColor 35%,transparent);font-weight:600;padding-top:9px}
+.wv{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+@media(max-width:420px){.wf{grid-template-columns:7.5em minmax(0,1fr) auto;font-size:13px}}
+h2{font-size:24px;margin:0 0 12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:13px;border-bottom:1px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--line);padding:10px 10px 10px 0;vertical-align:top}
+td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+td.fx{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+td.nt{color:var(--muted);font-size:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:grid;grid-template-columns:7em minmax(0,1fr);gap:8px;border:0;padding:3px 0;text-align:left}.stack td::before{content:attr(data-l);color:var(--muted);font-size:13px;font-weight:400}.stack td:empty{display:none}.stack td.v{text-align:left}}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>The formulas, with your numbers</h2>
+    <div class="scroll"><table class="stack" id="work"></table></div>
+  </div>
+</section>
+
+<script>
+{
+const K='invcalc.v1';
+const TVM={pv:10000,rate:7,years:10,m:12,pmt:0,target:20000};
+const CO={name:'Example Co.',price:50,sh:1000,dsh:1050,debt:8000,pref:0,mi:500,cash:3000,ni:4200,pdiv:0,a0:40000,a1:44000};
+const F={
+ tvm:[
+  {k:'pv',l:'Starting amount today (PV)',pre:'$',h:'Money you have now'},
+  {k:'rate',l:'Annual interest rate',post:'%',h:'Yearly (nominal) rate'},
+  {k:'years',l:'Years',h:'How long the money grows'},
+  {k:'m',l:'Compounding per year',h:'1 = yearly, 4 = quarterly, 12 = monthly'},
+  {k:'pmt',l:'Contribution each period',pre:'$',h:'Optional. Added at the end of each period'},
+  {k:'target',l:'Target future amount',pre:'$',h:'For the PV of a future amount and the rate needed'}],
+ co:[
+  {k:'name',l:'Company',text:1,h:'Name or ticker'},
+  {k:'price',l:'Share price',pre:'$',h:'Current market price'},
+  {k:'sh',l:'Shares outstanding (basic)',h:'Report cover page or balance sheet notes'},
+  {k:'dsh',l:'Weighted avg. diluted shares',h:'Income statement, next to diluted EPS'},
+  {k:'debt',l:'Total debt',h:'Short-term + long-term, incl. current portion'},
+  {k:'pref',l:'Preferred stock',h:'Balance sheet, equity section'},
+  {k:'mi',l:'Minority interest',h:'Non-controlling interest, equity section'},
+  {k:'cash',l:'Cash and short-term investments',h:'Balance sheet, current assets'},
+  {k:'ni',l:'Net income',h:'Attributable to the company\'s shareholders'},
+  {k:'pdiv',l:'Preferred dividends',h:'Income statement or statement of equity'},
+  {k:'a0',l:'Total assets, start of period',h:'Previous balance sheet'},
+  {k:'a1',l:'Total assets, end of period',h:'Current balance sheet'}]};
+let st=null;try{st=JSON.parse(localStorage.getItem(K))}catch(e){}
+const s={tvm:Object.assign({},TVM,st&&st.tvm),co:Object.assign({},CO,st&&st.co),tab:(st&&st.tab)||'tvm'};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ok=Number.isFinite;
+const M=(x,d=2)=>ok(x)?x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'n/a';
+const N=x=>ok(x)?x.toLocaleString('en-US',{maximumFractionDigits:2}):'n/a';
+const P=(x,d=2)=>ok(x)?(x*100).toFixed(d)+'%':'n/a';
+const D=x=>ok(x)?(x<0?'-$'+M(-x):'$'+M(x)):'n/a';
+const num=v=>v===''||v===null?NaN:+v;
+
+function fields(g){
+  $('fields-'+g).innerHTML=F[g].map(x=>`<label class="f" for="in-${x.k}"><span>${x.l}</span><span class="in">${x.pre?`<i>${x.pre}</i>`:''}<input id="in-${x.k}" ${x.text?'type="text"':'type="number" inputmode="decimal" step="any"'}>${x.post?`<i>${x.post}</i>`:''}</span><small>${x.h}</small></label>`).join('');
+  F[g].forEach(x=>{const el=$('in-'+x.k);el.value=s[g][x.k];el.addEventListener('input',()=>{s[g][x.k]=x.text?el.value:(el.value===''?'':+el.value);save();run()})});
+}
+function flag(g,bad){F[g].forEach(x=>$('in-'+x.k).closest('.f').classList.toggle('bad',bad.includes(x.k)))}
+
+let T={},C={};
+function calcT(){
+  const t=s.tvm,pv=num(t.pv),rate=num(t.rate),y=num(t.years),m=num(t.m),pmt=num(t.pmt)||0,tg=num(t.target);
+  const bad=[];if(!ok(pv))bad.push('pv');if(!ok(rate))bad.push('rate');if(!(y>=0))bad.push('years');if(!(m>0))bad.push('m');
+  flag('tvm',bad);
+  const r=rate/100/m,n=y*m,g=(1+r)**n;
+  const fvp=pv*g,fvc=r===0?pmt*n:pmt*(g-1)/r,tot=fvp+fvc;
+  const pvt=tg/g,ear=(1+r)**m-1,need=(pv>0&&tg>0&&y>0)?(tg/pv)**(1/y)-1:NaN;
+  T={pv,rate,y,m,pmt,tg,r,n,g,fvp,fvc,tot,pvt,ear,need,bad};
+}
+function calcC(){
+  const c=s.co,v={};['price','sh','dsh','debt','pref','mi','cash','ni','pdiv','a0','a1'].forEach(k=>v[k]=num(c[k]));
+  const bad=Object.keys(v).filter(k=>!ok(v[k]));flag('co',bad);
+  const mc=v.price*v.sh,ev=mc+v.debt+v.pref+v.mi-v.cash,eps=v.dsh?(v.ni-v.pdiv)/v.dsh:NaN,aa=(v.a0+v.a1)/2,roa=aa?v.ni/aa:NaN;
+  C=Object.assign(v,{mc,ev,eps,aa,roa,name:c.name||'Company'});
+}
+
+function drawT(){
+  const s2=$('tvm-svg'),W=s2.clientWidth,H=s2.clientHeight;if(!W||!H)return;
+  const t=T;if(!ok(t.tot)||!ok(t.y)||t.y<=0){s2.innerHTML=`<text x="0" y="24" fill="currentColor" font-size="14">Enter valid inputs to see the chart</text>`;return}
+  const L=6,R=W<380?8:84,Tp=22,B=26,w=W-L-R,h=H-Tp-B;
+  const steps=Math.min(60,Math.max(2,Math.ceil(t.y))),pts=[];
+  for(let i=0;i<=steps;i++){const yr=t.y*i/steps,k=yr*t.m,gp=(1+t.r)**k,a=t.pv*gp,c=t.r===0?t.pmt*k:t.pmt*(gp-1)/t.r;pts.push([yr,a,a+c])}
+  const vals=pts.flatMap(p=>[p[1],p[2]]).concat(ok(t.tg)&&t.tg>0?[t.tg]:[]);
+  const hi=Math.max(...vals,1)*1.08,lo=Math.min(0,...vals);
+  const X=yr=>L+w*yr/t.y,Y=v=>Tp+h*(1-(v-lo)/(hi-lo));
+  const area=(a,b)=>pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)},${Y(p[a]).toFixed(1)}`).join('')+pts.slice().reverse().map(p=>`L${X(p[0]).toFixed(1)},${Y(b===null?0:p[b]).toFixed(1)}`).join('')+'Z';
+  const top=pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`).join('');
+  const last=pts[pts.length-1],mid=Math.round(t.y/2);
+  let o=`<style>#tvm-svg text{paint-order:stroke;stroke:var(--mint);stroke-width:4px;font:13px Inter,system-ui,sans-serif}</style>`;
+  o+=`<path d="${area(1,null)}" fill="currentColor" opacity=".82"/>`;
+  if(t.fvc>0)o+=`<path d="${area(2,1)}" fill="currentColor" opacity=".32"/>`;
+  o+=`<path d="${top}" fill="none" stroke="currentColor" stroke-width="2"/>`;
+  o+=`<line x1="${L}" x2="${L+w}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" stroke-width="1"/>`;
+  if(ok(t.tg)&&t.tg>0){const ty=Y(t.tg);o+=`<line x1="${L}" x2="${L+w}" y1="${ty}" y2="${ty}" stroke="currentColor" stroke-dasharray="5 4"/><text x="${L+4}" y="${ty-6}" fill="currentColor">Target ${D(t.tg)}</text>`}
+  [[0,'0'],[mid,mid+' yr'],[t.y,N(t.y)+' yr']].filter((v,i,a)=>i===0||v[0]!==a[i-1][0]).forEach(([v,l],i,a)=>{if(W<380&&i===1&&a.length===3)return;o+=`<text x="${X(v)}" y="${H-6}" fill="currentColor" text-anchor="${v===0?'start':(v===t.y?'end':'middle')}">${l}</text>`});
+  if(R>40){o+=`<text x="${X(last[0])+6}" y="${Y(last[2])+4}" fill="currentColor" font-weight="600">${D(last[2]).replace(/\.\d\d$/,'')}</text>`;if(t.fvc>0)o+=`<text x="${X(last[0])+6}" y="${Math.max(Y(last[1])+4,Y(last[2])+20)}" fill="currentColor">PV part</text>`}
+  s2.innerHTML=o;
+}
+
+function run(){
+  calcT();calcC();
+  const t=T,c=C;
+  $('tvm-big').textContent=D(t.tot);$('bar-tvm-v').textContent=D(t.tot);
+  $('tvm-sub').textContent=ok(t.tot)?`${D(t.pv)} at ${N(t.rate)}% for ${N(t.y)} years, compounded ${t.m===1?'yearly':t.m===4?'quarterly':t.m===12?'monthly':t.m+' times a year'}${t.pmt?`, plus ${D(t.pmt)} each period`:''}`:'Check the inputs marked in red';
+  $('tvm-minis').innerHTML=[['PV of target',D(t.pvt)],['Effective annual rate',P(t.ear)],['Yearly rate needed',P(t.need)]].map(([a,b])=>`<div class="mini"><b>${b}</b><span>${a}</span></div>`).join('');
+  drawT();
+  $('co-lbl').textContent='Enterprise value, '+c.name;$('co-big').textContent=N(c.ev);$('bar-co-v').textContent=N(c.ev);
+  const steps=[['Market cap',0,c.mc,''],['+ Debt',c.mc,c.mc+c.debt,'add'],['+ Preferred',c.mc+c.debt,c.mc+c.debt+c.pref,'add'],['+ Minority int.',c.mc+c.debt+c.pref,c.mc+c.debt+c.pref+c.mi,'add'],['- Cash',c.ev+c.cash,c.ev,'sub'],['= EV',0,c.ev,'']];
+  const all=steps.flatMap(x=>[x[1],x[2]]).filter(ok),hi=Math.max(...all,1),lo=Math.min(0,...all),sp=hi-lo||1;
+  $('wf').innerHTML=steps.map(([l,a,b,k],i)=>{const g=ok(a)&&ok(b),left=g?(Math.min(a,b)-lo)/sp*100:0,wd=g?Math.abs(b-a)/sp*100:0;return `<div class="wf${i===5?' tot':''}"><span>${l}</span><span class="wt"><b class="${k}" style="left:${left.toFixed(2)}%;width:${Math.max(wd,g&&b!==a?.6:0).toFixed(2)}%"></b></span><span class="wv">${N(i===0||i===5?b:Math.abs(b-a))}</span></div>`}).join('');
+  $('co-minis').innerHTML=[['Market cap',N(c.mc)],['Diluted EPS',D(c.eps)],['ROA',P(c.roa)]].map(([a,b])=>`<div class="mini"><b>${b}</b><span>${a}</span></div>`).join('');
+  $('msg-co').textContent=c.ev<0?'EV is negative: cash is larger than market cap plus debt. That is unusual, so double-check the inputs.':'';
+  const rows=s.tab==='tvm'?[
+    ['Rate per period (r)',P(t.r,4),`${N(t.rate)}% / ${N(t.m)} = ${P(t.r,4)}`],
+    ['Number of periods (n)',N(t.n),`${N(t.y)} × ${N(t.m)} = ${N(t.n)}`],
+    ['FV of starting amount',D(t.fvp),`PV × (1 + r)^n = ${M(t.pv)} × (1 + ${P(t.r,4)})^${N(t.n)} = ${M(t.fvp)}`],
+    ['FV of contributions',D(t.fvc),t.r===0?`PMT × n = ${M(t.pmt)} × ${N(t.n)} = ${M(t.fvc)}`:`PMT × ((1 + r)^n - 1) / r = ${M(t.pmt)} × ((1 + ${P(t.r,4)})^${N(t.n)} - 1) / ${P(t.r,4)} = ${M(t.fvc)}`],
+    ['Total future value',D(t.tot),`${M(t.fvp)} + ${M(t.fvc)} = ${M(t.tot)}`],
+    ['PV of target amount',D(t.pvt),`FV / (1 + r)^n = ${M(t.tg)} / (1 + ${P(t.r,4)})^${N(t.n)} = ${M(t.pvt)}`],
+    ['Effective annual rate',P(t.ear),`(1 + r)^m - 1 = (1 + ${P(t.r,4)})^${N(t.m)} - 1 = ${P(t.ear)}`],
+    ['Yearly rate needed',P(t.need),`(FV / PV)^(1 / years) - 1 = (${M(t.tg)} / ${M(t.pv)})^(1 / ${N(t.y)}) - 1 = ${P(t.need)}`]]:[
+    ['Market cap',N(c.mc),`Price × basic shares = ${M(c.price)} × ${N(c.sh)} = ${N(c.mc)}`,'Basic shares is the usual convention; data sites differ.'],
+    ['Enterprise value',N(c.ev),`Market cap + debt + preferred + minority - cash = ${N(c.mc)} + ${N(c.debt)} + ${N(c.pref)} + ${N(c.mi)} - ${N(c.cash)} = ${N(c.ev)}`,'Some providers add leases or subtract only cash, so their EV can differ.'],
+    ['Diluted EPS',D(c.eps),`(Net income - preferred dividends) / diluted shares = (${N(c.ni)} - ${N(c.pdiv)}) / ${N(c.dsh)} = ${M(c.eps)}`,'Simplified. With convertible debt the company also adjusts net income, so compare with the reported diluted EPS.'],
+    ['Average total assets',N(c.aa),`(Start + end) / 2 = (${N(c.a0)} + ${N(c.a1)}) / 2 = ${N(c.aa)}`,'Matches assets to the whole period that earned the income.'],
+    ['ROA',P(c.roa),`Net income / average total assets = ${N(c.ni)} / ${N(c.aa)} = ${P(c.roa)}`,'Quarterly net income gives a quarterly ROA. Some analysts add back after-tax interest.']];
+  const co=s.tab==='co';
+  $('work').innerHTML=`<thead><tr><th>Result</th><th style="text-align:right">Value</th><th>Formula with your numbers</th>${co?'<th>Notes</th>':''}</tr></thead><tbody>`+rows.map(r=>`<tr><td data-l="Result"><b>${esc(r[0])}</b></td><td class="v" data-l="Value">${esc(r[1])}</td><td class="fx" data-l="Formula">${esc(r[2])}</td>${co?`<td class="nt" data-l="Notes">${esc(r[3])}</td>`:''}</tr>`).join('')+'</tbody>';
+}
+
+function show(tab){
+  s.tab=tab;save();
+  $('sec-tvm').hidden=tab!=='tvm';$('sec-co').hidden=tab!=='co';
+  $('tab-tvm').setAttribute('aria-selected',tab==='tvm');$('tab-co').setAttribute('aria-selected',tab==='co');
+  run();
+}
+$('tab-tvm').addEventListener('click',()=>{location.hash='tvm'});
+$('tab-co').addEventListener('click',()=>{location.hash='company'});
+const fromHash=()=>location.hash==='#company'?'co':location.hash==='#tvm'?'tvm':null;
+window.addEventListener('hashchange',()=>{const h=fromHash();if(h)show(h)});
+['tvm','co'].forEach(g=>{
+  $('reset-'+g).addEventListener('click',()=>{s[g]=Object.assign({},g==='tvm'?TVM:CO);fields(g);save();run()});
+  $('form-'+g).addEventListener('submit',e=>e.preventDefault());
+  $('copy-'+g).addEventListener('click',()=>{
+    const txt=[...document.querySelectorAll('#work tbody tr')].map(tr=>[...tr.cells].slice(0,3).map(td=>td.textContent).join(': ')).join('\n');
+    const msg=$('msg-'+g),old=msg.textContent;
+    const done=t=>{msg.textContent=t;setTimeout(()=>{msg.textContent=old},2200)};
+    try{navigator.clipboard.writeText(txt).then(()=>done('Copied.'),()=>done('Copy was blocked here. Select the table below instead.'))}catch(e){done('Copy was blocked here. Select the table below instead.')}
+  });
+  fields(g);
+});
+const ro=new ResizeObserver(drawT);ro.observe($('tvm-fig'));
+const io=new IntersectionObserver(es=>es.forEach(e=>{const g=e.target.id==='tvm-big'?'tvm':'co';$('bar-'+g).classList.toggle('show',!e.isIntersecting&&e.boundingClientRect.top<0)}));
+io.observe($('tvm-big'));io.observe($('co-big'));
+show(fromHash()||s.tab);
+}
+</script>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
+</body>
+</html>
