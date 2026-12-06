@@ -39,8 +39,8 @@ h1,h2,.fig-n{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.0
 header.band{padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:12px;border-bottom:1px solid var(--line)}
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:clamp(26px,4vw,36px);margin:0}
-.tabs{display:flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
-.tabs button{font:600 15px Inter,system-ui,sans-serif;min-height:40px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--ink);cursor:pointer}
+.tabs{display:flex;max-width:100%;overflow-x:auto;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.tabs button{flex:none;font:600 15px Inter,system-ui,sans-serif;min-height:40px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--ink);cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .tabs button:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid #2bbf6a;outline-offset:2px}
 </style>
@@ -48,8 +48,9 @@ h1{font-size:clamp(26px,4vw,36px);margin:0}
   <div class="wrap top">
     <h1>Investing calculator</h1>
     <div class="tabs" role="tablist">
-      <button role="tab" id="tab-tvm" aria-selected="true">PV and FV</button>
-      <button role="tab" id="tab-co" aria-selected="false">Company metrics</button>
+      <button role="tab" id="tab-tvm" aria-selected="true">PV / FV</button>
+      <button role="tab" id="tab-ann" aria-selected="false">Annualize</button>
+      <button role="tab" id="tab-co" aria-selected="false">Company</button>
     </div>
   </div>
 </header>
@@ -62,6 +63,10 @@ h1{font-size:clamp(26px,4vw,36px);margin:0}
 .sub{margin:0;font-size:15px}
 .fig{position:relative;min-height:260px;margin-top:6px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin-top:6px}
+.yb{display:flex;align-items:flex-end;gap:4px;height:200px;margin-top:6px;border-bottom:1px solid currentColor}
+.yb i{flex:1;background:currentColor;opacity:.82;border-radius:3px 3px 0 0;min-height:2px}
+.yl{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.yl b{white-space:nowrap}
 .mini{border-top:1px solid color-mix(in srgb,currentColor 35%,transparent);padding-top:8px}
 .mini b{display:block;font:700 22px "Space Grotesk",system-ui,sans-serif;white-space:nowrap}
 .mini span{font-size:13px}
@@ -97,6 +102,27 @@ h1{font-size:clamp(26px,4vw,36px);margin:0}
         <div id="fields-tvm"></div>
         <div class="acts"><button type="button" class="btn" id="reset-tvm">Reset to example</button><button type="button" class="btn dark" id="copy-tvm">Copy results</button></div>
         <p class="note" id="msg-tvm">Starts with example numbers. Your last inputs are kept on this device.</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="sec-ann" hidden>
+  <div class="wrap">
+    <div class="bar" id="bar-ann"><span>Annualized return</span><b id="bar-ann-v"></b></div>
+    <div class="grid">
+      <div class="result" id="res-ann">
+        <p class="lbl">Annualized return (compounded)</p>
+        <p class="fig-n" id="ann-big"></p>
+        <p class="sub" id="ann-sub"></p>
+        <div class="yb" id="ann-bars" aria-label="Value at the end of each year"></div>
+        <div class="yl" id="ann-yl"></div>
+        <div class="minis" id="ann-minis"></div>
+      </div>
+      <form class="inputs" id="form-ann" autocomplete="off">
+        <div id="fields-ann"></div>
+        <div class="acts"><button type="button" class="btn" id="reset-ann">Reset to example</button><button type="button" class="btn dark" id="copy-ann">Copy results</button></div>
+        <p class="note" id="msg-ann">Starts with example numbers. To annualize from a start and end value instead, use the target on the PV / FV tab.</p>
       </form>
     </div>
   </div>
@@ -153,6 +179,7 @@ td.nt{color:var(--muted);font-size:14px}
 {
 const K='invcalc.v1';
 const TVM={pv:10000,rate:7,years:10,m:12,pmt:0,target:20000};
+const ANN={tot:50,years:5,start:10000};
 const CO={name:'Example Co.',price:50,sh:1000,dsh:1050,debt:8000,pref:0,mi:500,cash:3000,ni:4200,pdiv:0,a0:40000,a1:44000};
 const F={
  tvm:[
@@ -162,6 +189,10 @@ const F={
   {k:'m',l:'Compounding per year',h:'1 = yearly, 4 = quarterly, 12 = monthly'},
   {k:'pmt',l:'Contribution each period',pre:'$',h:'Optional. Added at the end of each period'},
   {k:'target',l:'Target future amount',pre:'$',h:'For the PV of a future amount and the rate needed'}],
+ ann:[
+  {k:'tot',l:'Total return over the period',post:'%',h:'50 means it grew by half. Use a negative number for a loss'},
+  {k:'years',l:'Length of the period (years)',h:'Decimals are fine: 18 months = 1.5'},
+  {k:'start',l:'Starting value (optional)',pre:'$',h:'Only used for the end value and the chart'}],
  co:[
   {k:'name',l:'Company',text:1,h:'Name or ticker'},
   {k:'price',l:'Share price',pre:'$',h:'Current market price'},
@@ -176,7 +207,7 @@ const F={
   {k:'a0',l:'Total assets, start of period',h:'Previous balance sheet'},
   {k:'a1',l:'Total assets, end of period',h:'Current balance sheet'}]};
 let st=null;try{st=JSON.parse(localStorage.getItem(K))}catch(e){}
-const s={tvm:Object.assign({},TVM,st&&st.tvm),co:Object.assign({},CO,st&&st.co),tab:(st&&st.tab)||'tvm'};
+const s={tvm:Object.assign({},TVM,st&&st.tvm),ann:Object.assign({},ANN,st&&st.ann),co:Object.assign({},CO,st&&st.co),tab:(st&&st.tab)||'tvm'};
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -188,12 +219,18 @@ const D=x=>ok(x)?(x<0?'-$'+M(-x):'$'+M(x)):'n/a';
 const num=v=>v===''||v===null?NaN:+v;
 
 function fields(g){
-  $('fields-'+g).innerHTML=F[g].map(x=>`<label class="f" for="in-${x.k}"><span>${x.l}</span><span class="in">${x.pre?`<i>${x.pre}</i>`:''}<input id="in-${x.k}" ${x.text?'type="text"':'type="number" inputmode="decimal" step="any"'}>${x.post?`<i>${x.post}</i>`:''}</span><small>${x.h}</small></label>`).join('');
-  F[g].forEach(x=>{const el=$('in-'+x.k);el.value=s[g][x.k];el.addEventListener('input',()=>{s[g][x.k]=x.text?el.value:(el.value===''?'':+el.value);save();run()})});
+  $('fields-'+g).innerHTML=F[g].map(x=>`<label class="f" for="in-${g}-${x.k}"><span>${x.l}</span><span class="in">${x.pre?`<i>${x.pre}</i>`:''}<input id="in-${g}-${x.k}" ${x.text?'type="text"':'type="number" inputmode="decimal" step="any"'}>${x.post?`<i>${x.post}</i>`:''}</span><small>${x.h}</small></label>`).join('');
+  F[g].forEach(x=>{const el=$('in-'+g+'-'+x.k);el.value=s[g][x.k];el.addEventListener('input',()=>{s[g][x.k]=x.text?el.value:(el.value===''?'':+el.value);save();run()})});
 }
-function flag(g,bad){F[g].forEach(x=>$('in-'+x.k).closest('.f').classList.toggle('bad',bad.includes(x.k)))}
+function flag(g,bad){F[g].forEach(x=>$('in-'+g+'-'+x.k).closest('.f').classList.toggle('bad',bad.includes(x.k)))}
 
-let T={},C={};
+let T={},C={},A={};
+function calcA(){
+  const a=s.ann,tot=num(a.tot)/100,y=num(a.years),st=num(a.start),bad=[];
+  if(!(tot>-1))bad.push('tot');if(!(y>0))bad.push('years');flag('ann',bad);
+  const ar=bad.length?NaN:(1+tot)**(1/y)-1,simple=y>0?tot/y:NaN,back=ok(ar)?(1+ar)**y-1:NaN,end=ok(st)?st*(1+tot):NaN;
+  A={tot,y,st,ar,simple,back,end,bad};
+}
 function calcT(){
   const t=s.tvm,pv=num(t.pv),rate=num(t.rate),y=num(t.years),m=num(t.m),pmt=num(t.pmt)||0,tg=num(t.target);
   const bad=[];if(!ok(pv))bad.push('pv');if(!ok(rate))bad.push('rate');if(!(y>=0))bad.push('years');if(!(m>0))bad.push('m');
@@ -234,19 +271,28 @@ function drawT(){
 }
 
 function run(){
-  calcT();calcC();
-  const t=T,c=C;
+  calcT();calcC();calcA();
+  const t=T,c=C,a=A;
   $('tvm-big').textContent=D(t.tot);$('bar-tvm-v').textContent=D(t.tot);
   $('tvm-sub').textContent=ok(t.tot)?`${D(t.pv)} at ${N(t.rate)}% for ${N(t.y)} years, compounded ${t.m===1?'yearly':t.m===4?'quarterly':t.m===12?'monthly':t.m+' times a year'}${t.pmt?`, plus ${D(t.pmt)} each period`:''}`:'Check the inputs marked in red';
   $('tvm-minis').innerHTML=[['PV of target',D(t.pvt)],['Effective annual rate',P(t.ear)],['Yearly rate needed',P(t.need)]].map(([a,b])=>`<div class="mini"><b>${b}</b><span>${a}</span></div>`).join('');
   drawT();
+  $('ann-big').textContent=P(a.ar);$('bar-ann-v').textContent=P(a.ar);
+  $('ann-sub').textContent=ok(a.ar)?`${P(a.tot)} total over ${N(a.y)} years`:'Total return must be above -100% and years above 0';
+  {const base=ok(a.st)&&a.st>0?a.st:100,nb=ok(a.ar)?Math.min(30,Math.max(1,Math.ceil(a.y))):0,v=[];
+   for(let k=0;k<=nb;k++)v.push(base*(1+a.ar)**(k*a.y/nb));
+   const mx=Math.max(...v,1);
+   $('ann-bars').innerHTML=v.map(x=>`<i style="height:${(x/mx*100).toFixed(1)}%"></i>`).join('');
+   const money=ok(a.st)&&a.st>0;
+   $('ann-yl').innerHTML=nb?`<span>Now <b>${money?D(v[0]):''}</b></span><span>Year ${N(a.y)} <b>${money?D(v[nb]):''}</b></span>`:'';}
+  $('ann-minis').innerHTML=[['Simple average (not compounded)',P(a.simple)],['End value',D(a.end)],['Compounded back',P(a.back)]].map(([x,y])=>`<div class="mini"><b>${y}</b><span>${x}</span></div>`).join('');
   $('co-lbl').textContent='Enterprise value, '+c.name;$('co-big').textContent=N(c.ev);$('bar-co-v').textContent=N(c.ev);
   const steps=[['Market cap',0,c.mc,''],['+ Debt',c.mc,c.mc+c.debt,'add'],['+ Preferred',c.mc+c.debt,c.mc+c.debt+c.pref,'add'],['+ Minority int.',c.mc+c.debt+c.pref,c.mc+c.debt+c.pref+c.mi,'add'],['- Cash',c.ev+c.cash,c.ev,'sub'],['= EV',0,c.ev,'']];
   const all=steps.flatMap(x=>[x[1],x[2]]).filter(ok),hi=Math.max(...all,1),lo=Math.min(0,...all),sp=hi-lo||1;
   $('wf').innerHTML=steps.map(([l,a,b,k],i)=>{const g=ok(a)&&ok(b),left=g?(Math.min(a,b)-lo)/sp*100:0,wd=g?Math.abs(b-a)/sp*100:0;return `<div class="wf${i===5?' tot':''}"><span>${l}</span><span class="wt"><b class="${k}" style="left:${left.toFixed(2)}%;width:${Math.max(wd,g&&b!==a?.6:0).toFixed(2)}%"></b></span><span class="wv">${N(i===0||i===5?b:Math.abs(b-a))}</span></div>`}).join('');
   $('co-minis').innerHTML=[['Market cap',N(c.mc)],['Diluted EPS',D(c.eps)],['ROA',P(c.roa)]].map(([a,b])=>`<div class="mini"><b>${b}</b><span>${a}</span></div>`).join('');
   $('msg-co').textContent=c.ev<0?'EV is negative: cash is larger than market cap plus debt. That is unusual, so double-check the inputs.':'';
-  const rows=s.tab==='tvm'?[
+  const R={tvm:[
     ['Rate per period (r)',P(t.r,4),`${N(t.rate)}% / ${N(t.m)} = ${P(t.r,4)}`],
     ['Number of periods (n)',N(t.n),`${N(t.y)} × ${N(t.m)} = ${N(t.n)}`],
     ['FV of starting amount',D(t.fvp),`PV × (1 + r)^n = ${M(t.pv)} × (1 + ${P(t.r,4)})^${N(t.n)} = ${M(t.fvp)}`],
@@ -254,28 +300,32 @@ function run(){
     ['Total future value',D(t.tot),`${M(t.fvp)} + ${M(t.fvc)} = ${M(t.tot)}`],
     ['PV of target amount',D(t.pvt),`FV / (1 + r)^n = ${M(t.tg)} / (1 + ${P(t.r,4)})^${N(t.n)} = ${M(t.pvt)}`],
     ['Effective annual rate',P(t.ear),`(1 + r)^m - 1 = (1 + ${P(t.r,4)})^${N(t.m)} - 1 = ${P(t.ear)}`],
-    ['Yearly rate needed',P(t.need),`(FV / PV)^(1 / years) - 1 = (${M(t.tg)} / ${M(t.pv)})^(1 / ${N(t.y)}) - 1 = ${P(t.need)}`]]:[
+    ['Yearly rate needed',P(t.need),`(FV / PV)^(1 / years) - 1 = (${M(t.tg)} / ${M(t.pv)})^(1 / ${N(t.y)}) - 1 = ${P(t.need)}`]],co:[
     ['Market cap',N(c.mc),`Price × basic shares = ${M(c.price)} × ${N(c.sh)} = ${N(c.mc)}`,'Basic shares is the usual convention; data sites differ.'],
     ['Enterprise value',N(c.ev),`Market cap + debt + preferred + minority - cash = ${N(c.mc)} + ${N(c.debt)} + ${N(c.pref)} + ${N(c.mi)} - ${N(c.cash)} = ${N(c.ev)}`,'Some providers add leases or subtract only cash, so their EV can differ.'],
     ['Diluted EPS',D(c.eps),`(Net income - preferred dividends) / diluted shares = (${N(c.ni)} - ${N(c.pdiv)}) / ${N(c.dsh)} = ${M(c.eps)}`,'Simplified. With convertible debt the company also adjusts net income, so compare with the reported diluted EPS.'],
     ['Average total assets',N(c.aa),`(Start + end) / 2 = (${N(c.a0)} + ${N(c.a1)}) / 2 = ${N(c.aa)}`,'Matches assets to the whole period that earned the income.'],
-    ['ROA',P(c.roa),`Net income / average total assets = ${N(c.ni)} / ${N(c.aa)} = ${P(c.roa)}`,'Quarterly net income gives a quarterly ROA. Some analysts add back after-tax interest.']];
+    ['ROA',P(c.roa),`Net income / average total assets = ${N(c.ni)} / ${N(c.aa)} = ${P(c.roa)}`,'Quarterly net income gives a quarterly ROA. Some analysts add back after-tax interest.']],ann:[
+    ['Annualized return',P(a.ar),`(1 + total)^(1 / years) - 1 = (1 + ${P(a.tot)})^(1 / ${N(a.y)}) - 1 = ${P(a.ar)}`],
+    ['Simple average per year',P(a.simple),`Total / years = ${P(a.tot)} / ${N(a.y)} = ${P(a.simple)}. Ignores compounding, so for gains it overstates the yearly rate`],
+    ['Check: compounded back',P(a.back),`(1 + annual)^years - 1 = (1 + ${P(a.ar,4)})^${N(a.y)} - 1 = ${P(a.back)}${ok(a.back)&&Math.abs(a.back-a.tot)<1e-9?' (matches the total return)':''}`],
+    ['End value',D(a.end),`Start × (1 + total) = ${M(a.st)} × (1 + ${P(a.tot)}) = ${M(a.end)}`]]};
+  const rows=R[s.tab];
   const co=s.tab==='co';
   $('work').innerHTML=`<thead><tr><th>Result</th><th style="text-align:right">Value</th><th>Formula with your numbers</th>${co?'<th>Notes</th>':''}</tr></thead><tbody>`+rows.map(r=>`<tr><td data-l="Result"><b>${esc(r[0])}</b></td><td class="v" data-l="Value">${esc(r[1])}</td><td class="fx" data-l="Formula">${esc(r[2])}</td>${co?`<td class="nt" data-l="Notes">${esc(r[3])}</td>`:''}</tr>`).join('')+'</tbody>';
 }
 
+const G=['tvm','ann','co'],HN={tvm:'tvm',ann:'annualize',co:'company'};
 function show(tab){
   s.tab=tab;save();
-  $('sec-tvm').hidden=tab!=='tvm';$('sec-co').hidden=tab!=='co';
-  $('tab-tvm').setAttribute('aria-selected',tab==='tvm');$('tab-co').setAttribute('aria-selected',tab==='co');
+  G.forEach(g=>{$('sec-'+g).hidden=tab!==g;$('tab-'+g).setAttribute('aria-selected',tab===g)});
   run();
 }
-$('tab-tvm').addEventListener('click',()=>{location.hash='tvm'});
-$('tab-co').addEventListener('click',()=>{location.hash='company'});
-const fromHash=()=>location.hash==='#company'?'co':location.hash==='#tvm'?'tvm':null;
+G.forEach(g=>$('tab-'+g).addEventListener('click',()=>{location.hash=HN[g]}));
+const fromHash=()=>G.find(g=>'#'+HN[g]===location.hash)||null;
 window.addEventListener('hashchange',()=>{const h=fromHash();if(h)show(h)});
-['tvm','co'].forEach(g=>{
-  $('reset-'+g).addEventListener('click',()=>{s[g]=Object.assign({},g==='tvm'?TVM:CO);fields(g);save();run()});
+G.forEach(g=>{
+  $('reset-'+g).addEventListener('click',()=>{s[g]=Object.assign({},{tvm:TVM,ann:ANN,co:CO}[g]);fields(g);save();run()});
   $('form-'+g).addEventListener('submit',e=>e.preventDefault());
   $('copy-'+g).addEventListener('click',()=>{
     const txt=[...document.querySelectorAll('#work tbody tr')].map(tr=>[...tr.cells].slice(0,3).map(td=>td.textContent).join(': ')).join('\n');
@@ -286,9 +336,9 @@ window.addEventListener('hashchange',()=>{const h=fromHash();if(h)show(h)});
   fields(g);
 });
 const ro=new ResizeObserver(drawT);ro.observe($('tvm-fig'));
-const io=new IntersectionObserver(es=>es.forEach(e=>{const g=e.target.id==='tvm-big'?'tvm':'co';$('bar-'+g).classList.toggle('show',!e.isIntersecting&&e.boundingClientRect.top<0)}));
-io.observe($('tvm-big'));io.observe($('co-big'));
-show(fromHash()||s.tab);
+const io=new IntersectionObserver(es=>es.forEach(e=>{const g=e.target.id.replace('-big','');$('bar-'+g).classList.toggle('show',!e.isIntersecting&&e.boundingClientRect.top<0)}));
+G.forEach(g=>io.observe($(g+'-big')));
+show(fromHash()||(G.includes(s.tab)?s.tab:'tvm'));
 }
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
